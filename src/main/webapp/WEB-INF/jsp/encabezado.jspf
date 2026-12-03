@@ -13,6 +13,7 @@
         <a href="${pageContext.request.contextPath}/index.jsp">Inicio</a>
         <a href="${pageContext.request.contextPath}/clientes">Clientes</a>
         <a href="${pageContext.request.contextPath}/clientes?accion=nuevo">Nuevo cliente</a>
+        <a href="${pageContext.request.contextPath}/pedidos">Pedidos</a>
     </nav>
 </header>
 <main class="contenido">
