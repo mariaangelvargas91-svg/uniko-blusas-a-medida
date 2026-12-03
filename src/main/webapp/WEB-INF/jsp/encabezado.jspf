@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Uniko - <c:out value="${titulo}"/></title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/estilo.css">
+</head>
+<body>
+<header class="barra">
+    <span class="logo">Uniko</span>
+    <nav>
+        <a href="${pageContext.request.contextPath}/index.jsp">Inicio</a>
+        <a href="${pageContext.request.contextPath}/clientes">Clientes</a>
+        <a href="${pageContext.request.contextPath}/clientes?accion=nuevo">Nuevo cliente</a>
+    </nav>
+</header>
+<main class="contenido">
