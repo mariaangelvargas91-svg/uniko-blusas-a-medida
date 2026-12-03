@@ -23,5 +23,6 @@
 
         <!-- Clases de entidad -->
         <mapping class="com.uniko.modelo.Cliente"/>
+        <mapping class="com.uniko.modelo.Pedido"/>
     </session-factory>
 </hibernate-configuration>
