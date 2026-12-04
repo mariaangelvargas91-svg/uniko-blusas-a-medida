@@ -31,6 +31,19 @@
     <p><strong><%= esc(error) %></strong></p>
 <% } %>
 
+<%-- Mensajes de resultado enviados por PedidoServlet --%>
+<%
+    String resultado = request.getParameter("msg");
+    if ("registrado".equals(resultado)) { %>
+    <p><strong>Pedido registrado correctamente.</strong></p>
+<% } else if ("actualizado".equals(resultado)) { %>
+    <p><strong>Pedido actualizado correctamente.</strong></p>
+<% } else if ("eliminado".equals(resultado)) { %>
+    <p><strong>Pedido eliminado correctamente.</strong></p>
+<% } else if ("error".equals(resultado)) { %>
+    <p><strong>No se pudo completar la operación.</strong></p>
+<% } %>
+
 <p><a href="<%= contexto %>/pedidos?accion=nuevo">Nuevo pedido</a></p>
 
 <table border="1" cellpadding="6" cellspacing="0">

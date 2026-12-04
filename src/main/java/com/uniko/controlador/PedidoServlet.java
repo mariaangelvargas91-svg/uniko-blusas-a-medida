@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 
 /**
  * Controlador del módulo de pedidos.
@@ -26,9 +27,9 @@ public class PedidoServlet extends HttpServlet {
     private static final String VISTA_LISTADO = "/WEB-INF/jsp/pedidos-listado.jsp";
     private static final String VISTA_FORMULARIO = "/WEB-INF/jsp/pedidos-formulario.jsp";
     private static final String ESTADO_INICIAL = "PENDIENTE";
-    private static final String MENSAJE_DATOS_INVALIDOS =
-            "Revise los datos: cliente, descripción, fecha del pedido, estado "
-                    + "y precio son obligatorios y deben tener un formato válido.";
+    private static final List<String> ESTADOS_VALIDOS = List.of("PENDIENTE", "EN_PROCESO", "ENTREGADO");
+    private static final int LONGITUD_MAXIMA_DESCRIPCION = 255;
+    private static final double PRECIO_MAXIMO = 100_000_000;
 
     private final PedidoDAO pedidoDAO = new PedidoDAO();
     private final ClienteDAO clienteDAO = new ClienteDAO();
@@ -104,27 +105,18 @@ public class PedidoServlet extends HttpServlet {
         Pedido pedido = new Pedido();
         boolean esNuevo = leer(request, "idPedido").isEmpty();
 
-        try {
-            if (!esNuevo) {
+        if (!esNuevo) {
+            try {
                 pedido.setIdPedido(Integer.parseInt(leer(request, "idPedido")));
+            } catch (NumberFormatException e) {
+                response.sendRedirect(request.getContextPath() + "/pedidos?msg=error");
+                return;
             }
-            Cliente cliente = clienteDAO.consultarClientePorId(
-                    Integer.parseInt(leer(request, "idCliente")));
-            if (cliente == null || leer(request, "descripcion").isEmpty()
-                    || leer(request, "estado").isEmpty()) {
-                throw new IllegalArgumentException(MENSAJE_DATOS_INVALIDOS);
-            }
+        }
 
-            pedido.setCliente(cliente);
-            pedido.setDescripcion(leer(request, "descripcion"));
-            pedido.setFechaPedido(LocalDate.parse(leer(request, "fechaPedido")));
-            if (!leer(request, "fechaEntrega").isEmpty()) {
-                pedido.setFechaEntrega(LocalDate.parse(leer(request, "fechaEntrega")));
-            }
-            pedido.setEstado(leer(request, "estado"));
-            pedido.setPrecio(Double.parseDouble(leer(request, "precio")));
-        } catch (IllegalArgumentException | DateTimeParseException e) {
-            request.setAttribute("error", MENSAJE_DATOS_INVALIDOS);
+        String error = cargarYValidar(request, pedido);
+        if (error != null) {
+            request.setAttribute("error", error);
             mostrarFormulario(request, response, pedido);
             return;
         }
@@ -134,22 +126,102 @@ public class PedidoServlet extends HttpServlet {
                 : pedidoDAO.actualizarPedido(pedido);
 
         if (guardado) {
-            response.sendRedirect(request.getContextPath() + "/pedidos");
+            String mensaje = esNuevo ? "registrado" : "actualizado";
+            response.sendRedirect(request.getContextPath() + "/pedidos?msg=" + mensaje);
         } else {
             request.setAttribute("error", "No fue posible guardar el pedido.");
             mostrarFormulario(request, response, pedido);
         }
     }
 
-    /** Elimina el pedido indicado y regresa al listado. */
+    /**
+     * Copia los datos del formulario al pedido y valida las reglas de negocio.
+     * Los datos se copian siempre, para que el formulario conserve lo escrito si hay un error.
+     *
+     * @return mensaje del primer error encontrado, o null si todo es correcto
+     */
+    private String cargarYValidar(HttpServletRequest request, Pedido pedido) {
+        Cliente cliente = null;
+        try {
+            cliente = clienteDAO.consultarClientePorId(
+                    Integer.parseInt(leer(request, "idCliente")));
+        } catch (NumberFormatException e) {
+            cliente = null;
+        }
+        pedido.setCliente(cliente);
+        pedido.setDescripcion(leer(request, "descripcion"));
+        pedido.setEstado(leer(request, "estado"));
+
+        boolean fechaPedidoValida = true;
+        try {
+            pedido.setFechaPedido(LocalDate.parse(leer(request, "fechaPedido")));
+        } catch (DateTimeParseException e) {
+            fechaPedidoValida = false;
+        }
+
+        boolean fechaEntregaValida = true;
+        if (!leer(request, "fechaEntrega").isEmpty()) {
+            try {
+                pedido.setFechaEntrega(LocalDate.parse(leer(request, "fechaEntrega")));
+            } catch (DateTimeParseException e) {
+                fechaEntregaValida = false;
+            }
+        }
+
+        boolean precioValido = true;
+        try {
+            double precio = Double.parseDouble(leer(request, "precio").replace(',', '.'));
+            if (Double.isNaN(precio) || Double.isInfinite(precio)) {
+                precioValido = false;
+            } else {
+                pedido.setPrecio(precio);
+            }
+        } catch (NumberFormatException e) {
+            precioValido = false;
+        }
+
+        if (cliente == null) {
+            return "Debe seleccionar un cliente válido.";
+        }
+        if (pedido.getDescripcion().isEmpty()) {
+            return "La descripción es obligatoria.";
+        }
+        if (pedido.getDescripcion().length() > LONGITUD_MAXIMA_DESCRIPCION) {
+            return "La descripción no puede superar los " + LONGITUD_MAXIMA_DESCRIPCION + " caracteres.";
+        }
+        if (!fechaPedidoValida) {
+            return "La fecha del pedido es obligatoria y debe tener un formato válido.";
+        }
+        if (pedido.getFechaPedido().isAfter(LocalDate.now())) {
+            return "La fecha del pedido no puede ser futura.";
+        }
+        if (!fechaEntregaValida) {
+            return "La fecha de entrega no tiene un formato válido.";
+        }
+        if (pedido.getFechaEntrega() != null
+                && pedido.getFechaEntrega().isBefore(pedido.getFechaPedido())) {
+            return "La fecha de entrega no puede ser anterior a la fecha del pedido.";
+        }
+        if (!ESTADOS_VALIDOS.contains(pedido.getEstado())) {
+            return "El estado seleccionado no es válido.";
+        }
+        if (!precioValido || pedido.getPrecio() <= 0 || pedido.getPrecio() > PRECIO_MAXIMO) {
+            return "El precio debe ser un número mayor que 0 y no superar 100.000.000.";
+        }
+        return null;
+    }
+
+    /** Elimina el pedido indicado y regresa al listado con un mensaje de resultado. */
     private void eliminarPedido(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        boolean eliminado = false;
         try {
-            pedidoDAO.eliminarPedido(Integer.parseInt(leer(request, "id")));
+            eliminado = pedidoDAO.eliminarPedido(Integer.parseInt(leer(request, "id")));
         } catch (NumberFormatException e) {
             System.out.println("Identificador de pedido inválido: " + e.getMessage());
         }
-        response.sendRedirect(request.getContextPath() + "/pedidos");
+        response.sendRedirect(request.getContextPath()
+                + "/pedidos?msg=" + (eliminado ? "eliminado" : "error"));
     }
 
     /** Envía a la vista el pedido y la lista de clientes para el formulario. */
